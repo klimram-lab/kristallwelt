@@ -9,7 +9,7 @@ export class Renderer {
     const small = this.small = Math.min(screen.width, screen.height) < 700; this.env = this.target(small ? 1024 : 2048, small ? 512 : 1024, true);
     this.use('ENV', this.env); gl.uniform2f(this.u('uR'), this.env.w, this.env.h); this.draw();
     gl.bindTexture(gl.TEXTURE_2D, this.env.t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.scale = small ? .34 : (devicePixelRatio > 1.5 ? .4 : .7); this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 0;
+    this.scale = small ? .34 : (devicePixelRatio > 1.5 ? .4 : .7); this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 30; this.base = 17; this.cap = 1; this.hold = 600; this.free = 0; this.drop = null;
     this.q = small ? { steps: 56, inn: 20, bounce: 5, iter: 2 } : { steps: 90, inn: 30, bounce: 7, iter: 3 };
   }
   program(fs) {
@@ -41,11 +41,21 @@ export class Renderer {
     this.rt = this.target(w, h); this.h0 = this.target(w, h); this.h1 = this.target(w, h); this.bl = []; this.bu = []; this.fresh = true;
     for (let k = 0, a = w >> 1, b = h >> 1; k < 6 && a > 3 && b > 3; k++, a >>= 1, b >>= 1) { this.bl.push(this.target(a, b)); this.bu.push(this.target(a, b)); }
   }
-  // Aufloesung folgt der Bildzeit des Geraets
+  // Aufloesung folgt der Bildzeit des Geraets. Pausen (verdeckter Tab) zaehlen nicht, und bringt weniger Aufloesung
+  // nichts (Stromsparmodus, gedrosselter Bildtakt), kehrt die volle Schaerfe zurueck.
   adapt(ms) {
-    this.ema += (Math.min(ms, 100) - this.ema) * .1; if (--this.cool > 0) return;
-    if (this.ema > 23 && this.scale > .22) { this.cap = this.scale * .95; this.scale = Math.max(.22, this.scale * Math.max(.6, Math.min(.9, Math.sqrt(16 / this.ema)))); this.cool = 18; this.ema = 17; }
-    else if (this.ema < 17.6 && this.frame > 240 && this.scale * 1.08 < (this.cap || 1)) { this.scale *= 1.08; this.cool = 200; }
+    if (ms > 180) return;
+    this.ema += (ms - this.ema) * .15; if (--this.cool > 0) return;
+    if (this.base > 18 && this.ema < this.base * .8) this.base = Math.max(17, this.ema);
+    if (this.ema > this.base * 1.35 && (this.scale > .22 || this.drop)) {
+      if (!this.drop) this.drop = { scale: this.scale, ema: this.ema, n: 0 };
+      if ((this.drop.n >= 3 || this.scale <= .22) && this.ema > this.drop.ema * .9) { this.scale = this.drop.scale; this.base = this.ema; this.drop = null; this.cool = 60; return; }
+      this.cap = this.scale * .95; this.hold = Math.min(14400, this.hold * 2); this.free = this.frame + this.hold; this.drop.n++;
+      this.scale = Math.max(.22, this.scale * Math.max(.6, Math.min(.9, Math.sqrt(this.base / this.ema)))); this.cool = 30;
+    } else {
+      this.drop = null; if (this.frame > this.free) this.cap = 1;
+      if (this.ema < this.base * 1.05 && this.frame > 120 && this.scale < this.cap) { this.scale = Math.min(this.cap, this.scale * 1.08); this.cool = 60; }
+    }
   }
   render(st, dt) {
     const gl = this.gl; this.resize(); this.frame++; this.fade = Math.min(1, this.fade + dt * .4);
