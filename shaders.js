@@ -80,10 +80,10 @@ void main(){
  for(int b=0;b<uBounce;b++){
   // Sphaerenverfolgung; innen auf dem Betrag desselben Feldes
   float s=0.,h=0.;bool hit=false;int M=b==0?uSteps:uIn;float mx=b==0?7.:4.,cone=b<1?.6:1.6*float(b);
-  gFine=b<2;float om=1.45,pr=0.,st=0.; // weiter Schritt mit Rueckversicherung: ueberlappen sich die freien Kugeln nicht, zurueck
-  for(int i=0;i<M;i++){h=map(P+D*s);float a=in_?-h:h;if(om>1.&&pr+abs(a)<st){s-=st-pr;st=pr;om=1.;continue;}
+  gFine=b<2;float om=1.45,pr=0.,st=0.,sl=0.; // weiter Schritt mit Rueckversicherung: ueberlappen sich die freien Kugeln nicht, zurueck
+  for(int i=0;i<M;i++){h=map(P+D*s);float a=in_?-h:h;if(om>1.&&pr+abs(a)<st){s-=st-pr;st=pr;om=1.;continue;}if(st>0.)sl=(pr-a)/st;
    if(a<max(px*(tot+s)*cone,1.5e-4)){hit=true;break;}pr=a;st=a*om;s+=st;if(s>mx||(!in_&&dot(P+D*s,P+D*s)>14.&&dot(P+D*s,D)>0.))break;}
-  if(b>0&&!hit&&s<mx&&in_)hit=true; // Schrittvorrat erschoepft: an der engsten Stelle austreten
+  if(!hit&&s<mx&&(in_||(b==0&&pr<.06))){hit=true;s-=st;if(sl>.01)s+=min(pr/sl,.6);} // Schrittvorrat erschoepft: auf ebenen Flaechen trifft die Gerade exakt // Schrittvorrat erschoepft: an der engsten Stelle austreten
   vec3 g=uK.w*vec3(1.,.97,.93)*glow(P,D,min(s,6.),.045);
   if(in_){col+=w*cw*min(g*.13,vec3(3.));w*=exp(-uK.rgb*s);}else col+=w*cw*g*.045;
   P+=D*s;tot+=s;
