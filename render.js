@@ -9,8 +9,8 @@ export class Renderer {
     const small = this.small = Math.min(screen.width, screen.height) < 700; this.env = this.target(small ? 1024 : 2048, small ? 512 : 1024, true);
     this.use('ENV', this.env); gl.uniform2f(this.u('uR'), this.env.w, this.env.h); this.draw();
     gl.bindTexture(gl.TEXTURE_2D, this.env.t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.scale = small ? .34 : (devicePixelRatio > 1.5 ? .4 : .7); this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 30; this.base = 17; this.cap = 1; this.hold = 600; this.free = 0; this.drop = null;
-    this.q = small ? { steps: 56, inn: 20, bounce: 5, iter: 2 } : { steps: 90, inn: 30, bounce: 7, iter: 3 };
+    this.scale = small ? .30 : (devicePixelRatio > 1.5 ? .3 : .5); this.phase = 0; this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 30; this.base = 17; this.cap = 1; this.hold = 600; this.free = 0; this.drop = null;
+    this.q = small ? { steps: 56, inn: 20, bounce: 4 } : { steps: 80, inn: 24, bounce: 5 };
   }
   program(fs) {
     const gl = this.gl, p = gl.createProgram(), sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); return x; };
@@ -32,13 +32,13 @@ export class Renderer {
   tex(n, t, k) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(this.u(n), k); }
   draw() { this.gl.drawArrays(this.gl.TRIANGLES, 0, 3); }
   resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2), W = Math.max(1, Math.round(innerWidth * dpr)), H = Math.max(1, Math.round(innerHeight * dpr));
+    const dpr = Math.min(devicePixelRatio || 1, Math.max(1, Math.sqrt((this.small ? 1.9e6 : 4.4e6) / (innerWidth * innerHeight)))), W = Math.max(1, Math.round(innerWidth * dpr)), H = Math.max(1, Math.round(innerHeight * dpr));
     const w = Math.max(2, Math.round(W * this.scale)), h = Math.max(2, Math.round(H * this.scale));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     if (this.rt && this.rt.w === w && this.rt.h === h) return;
     const gl = this.gl, kill = t => { if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); } };
-    [this.rt, this.h0, this.h1, ...(this.bl || []), ...(this.bu || [])].forEach(kill);
-    this.rt = this.target(w, h); this.h0 = this.target(w, h); this.h1 = this.target(w, h); this.bl = []; this.bu = []; this.fresh = true;
+    [this.rt, ...(this.bl || []), ...(this.bu || [])].forEach(kill);
+    this.rt = this.target(w, h); if (!this.h0 || this.h0.w !== W || this.h0.h !== H) { [this.h0, this.h1].forEach(kill); this.h0 = this.target(W, H); this.h1 = this.target(W, H); this.fresh = true; } this.bl = []; this.bu = [];
     for (let k = 0, a = w >> 1, b = h >> 1; k < 6 && a > 3 && b > 3; k++, a >>= 1, b >>= 1) { this.bl.push(this.target(a, b)); this.bu.push(this.target(a, b)); }
   }
   // Aufloesung folgt der Bildzeit des Geraets. Pausen (verdeckter Tab) zaehlen nicht, und bringt weniger Aufloesung
@@ -47,11 +47,11 @@ export class Renderer {
     if (ms > 180) return;
     this.ema += (ms - this.ema) * .15; if (--this.cool > 0) return;
     if (this.base > 18 && this.ema < this.base * .8) this.base = Math.max(17, this.ema);
-    if (this.ema > this.base * 1.35 && (this.scale > .22 || this.drop)) {
+    if (this.ema > this.base * 1.35 && (this.scale > .16 || this.drop)) {
       if (!this.drop) this.drop = { scale: this.scale, ema: this.ema, n: 0 };
-      if ((this.drop.n >= 3 || this.scale <= .22) && this.ema > this.drop.ema * .9) { this.scale = this.drop.scale; this.base = this.ema; this.drop = null; this.cool = 60; return; }
+      if ((this.drop.n >= 3 || this.scale <= .16) && this.ema > this.drop.ema * .9) { this.scale = this.drop.scale; this.base = this.ema; this.drop = null; this.cool = 60; return; }
       this.cap = this.scale * .95; this.hold = Math.min(14400, this.hold * 2); this.free = this.frame + this.hold; this.drop.n++;
-      this.scale = Math.max(.22, this.scale * Math.max(.6, Math.min(.9, Math.sqrt(this.base / this.ema)))); this.cool = 30;
+      this.scale = Math.max(.16, this.scale * Math.max(.6, Math.min(.9, Math.sqrt(this.base / this.ema)))); this.cool = 30;
     } else {
       this.drop = null; if (this.frame > this.free) this.cap = 1;
       if (this.ema < this.base * 1.05 && this.frame > 120 && this.scale < this.cap) { this.scale = Math.min(this.cap, this.scale * 1.08); this.cool = 60; }
@@ -60,14 +60,16 @@ export class Renderer {
   render(st, dt) {
     const gl = this.gl; this.resize(); this.frame++; this.fade = Math.min(1, this.fade + dt * .4);
     const f = this.frame, hal = (i, b) => { let r = 0, k = 1; while (i > 0) { k /= b; r += k * (i % b); i = Math.floor(i / b); } return r; };
-    this.use('TRACE', this.rt); const u = n => this.u(n), q = this.q, s = st.optics();
-    gl.uniform2f(u('uR'), this.rt.w, this.rt.h); gl.uniform2f(u('uJ'), hal(f % 8 + 1, 2) - .5, hal(f % 8 + 1, 3) - .5);
-    gl.uniform1f(u('uTan'), .42); gl.uniform1f(u('uD'), s.D); gl.uniform1f(u('uZ'), s.Z); gl.uniform1f(u('uTime'), st.time);
-    gl.uniform1i(u('uSteps'), q.steps); gl.uniform1i(u('uIn'), q.inn); gl.uniform1i(u('uBounce'), q.bounce); gl.uniform1i(u('uIter'), st.iter);
-    gl.uniformMatrix4fv(u('uA'), false, s.A); gl.uniformMatrix4fv(u('uF'), false, s.F); gl.uniform4fv(u('uO'), s.O); gl.uniform4fv(u('uG'), s.G); gl.uniform4fv(u('uP'), s.P); gl.uniform1f(u('uB'), s.B); gl.uniform2fv(u('uFar'), s.far); gl.uniform4fv(u('uM'), s.M); gl.uniform4fv(u('uK'), s.K);
+    this.use('TRACE', this.rt); const u = n => this.u(n), q = this.q, s = st.optics(), N = Math.min(64, Math.ceil(10 / this.scale ** 2)), J = [hal(f % N + 1, 2) - .5, hal(f % N + 1, 3) - .5];
+    gl.uniform2f(u('uR'), this.rt.w, this.rt.h); gl.uniform2f(u('uJ'), J[0], J[1]);
+    gl.uniform1f(u('uTan'), .42); gl.uniform1f(u('uPx'), .84 / Math.min(this.canvas.width, this.canvas.height)); gl.uniform1f(u('uD'), s.D); gl.uniform1f(u('uZ'), s.Z); gl.uniform1f(u('uTime'), st.time);
+    gl.uniform1i(u('uSteps'), q.steps); gl.uniform1i(u('uIn'), q.inn); gl.uniform1i(u('uBounce'), q.bounce);
+    for (const k of ['A', 'F', 'F2']) gl.uniformMatrix4fv(u('u' + k), false, s[k]); for (const k of ['O', 'G', 'P', 'T', 'H', 'M', 'K']) gl.uniform4fv(u('u' + k), s[k]); gl.uniform3fv(u('uC'), s.C); gl.uniform1f(u('uB'), s.B);
     gl.uniformMatrix3fv(u('uQ'), false, s.Q);
     this.tex('uEnv', this.env.t, 0); this.draw();
-    this.use('TAA', this.h1); this.tex('uA', this.rt.t, 0); this.tex('uH', this.h0.t, 1); gl.uniform1f(this.u('uK'), this.fresh ? 1 : .22); this.fresh = false; this.draw(); [this.h0, this.h1] = [this.h1, this.h0];
+    const dr = st.roll - (this.roll ?? st.roll); this.roll = st.roll; const mv = st.motion * Math.min(this.canvas.width, this.canvas.height) * .5 * dt; // mv: Bildpunkte je Bild
+    this.use('TAA', this.h1); this.tex('uA', this.rt.t, 0); this.tex('uH', this.h0.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform2f(this.u('uJ'), J[0], J[1]);
+    gl.uniform4f(this.u('uK'), this.fresh ? 0 : Math.max(.45, Math.min(10, .9 / Math.max(mv, 1e-3))), 1 + 5 * Math.exp(-mv * 2.5), Math.cos(dr), Math.sin(dr)); gl.uniform1f(this.u('uS'), Math.exp(-mv * mv * 1.5)); this.fresh = false; this.draw(); [this.h0, this.h1] = [this.h1, this.h0];
     let src = this.h0; this.bl.forEach((t, i) => { this.use('DOWN', t); this.tex('uA', src.t, 0); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uF'), i === 0 ? 1 : 0); this.draw(); src = t; });
     for (let i = this.bl.length - 2; i >= 0; i--) { const t = this.bu[i]; this.use('UP', t); this.tex('uA', src.t, 0); this.tex('uH', this.bl[i].t, 1); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uK'), .9); this.draw(); src = t; }
     this.use('FINAL', null); this.tex('uA', this.h0.t, 0); this.tex('uB', src.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform1f(this.u('uT'), st.time); gl.uniform1f(this.u('uFade'), this.fade * this.fade); this.draw();

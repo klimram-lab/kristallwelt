@@ -5,28 +5,28 @@ import { loadCore } from './core.js';
 
 const canvas = document.getElementById('k'), fold = new Fold(), sound = new Sound(loadCore), gfx = new Renderer(canvas);
 const F = new Map(); let pinch = null, hover = null, last = performance.now(); const S = () => Math.min(innerWidth, innerHeight), pos = e => [(e.clientX - innerWidth / 2) / S() * 2, -(e.clientY - innerHeight / 2) / S() * 2];
-let look = [0, 0];
+let look = [0, 0], wheelT = -1e9; const shaping = () => performance.now() - wheelT < 420; // solange gerollt wird, formt der Zeiger statt zu falten
 
 canvas.addEventListener('pointerdown', e => { sound.unlock(); canvas.setPointerCapture?.(e.pointerId); F.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, still: 0, p: pos(e), f: e.pressure || .5 }); pinch = null; });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') look = pos(e);
   const f = F.get(e.pointerId);
-  if (!f) { if (hover && e.pointerType === 'mouse') fold.drag((e.clientX - hover[0]) / S(), (e.clientY - hover[1]) / S(), .55); hover = [e.clientX, e.clientY]; return; } // schon das Schweben des Zeigers faltet
+  if (!f) { if (hover && e.pointerType === 'mouse') { const x = (e.clientX - hover[0]) / S(), y = (e.clientY - hover[1]) / S(); if (shaping()) fold.shape(x, y); else fold.drag(x, y, .55); } hover = [e.clientX, e.clientY]; return; } // schon das Schweben des Zeigers faltet
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; f.moved += Math.hypot(dx, dy); f.still = 0; f.p = pos(e); f.f = e.pressure || f.f; hover = [e.clientX, e.clientY]; if (e.pointerType !== 'mouse') look = f.p;
-  if (F.size >= 2) two(); else fold.drag(dx / S(), dy / S(), 1.25);
+  if (F.size >= 2) two(); else if (shaping()) fold.shape(dx / S(), dy / S()); else fold.drag(dx / S(), dy / S(), 1.25);
 });
-function two() { const [a, b] = [...F.values()], s = Math.hypot(a.x - b.x, a.y - b.y), r = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { fold.zv += Math.log(s / pinch.s) * 3.4; let d = r - pinch.r; d = Math.atan2(Math.sin(d), Math.cos(d)); fold.roll += d; fold.at[2] += d * 2.2; } pinch = { s, r }; }
+function two() { const [a, b] = [...F.values()], s = Math.hypot(a.x - b.x, a.y - b.y), r = Math.atan2(b.y - a.y, b.x - a.x), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; if (pinch) { fold.zv = Math.max(-3, Math.min(3, fold.zv + Math.log(s / pinch.s) * 3.4)); fold.shape((x - pinch.x) / S(), (y - pinch.y) / S()); let d = r - pinch.r; d = Math.atan2(Math.sin(d), Math.cos(d)); fold.roll += d; fold.at[2] += d * 2.2; } pinch = { s, r, x, y }; }
 const up = e => { const f = F.get(e.pointerId); if (!f) return; F.delete(e.pointerId); pinch = null; if (e.type !== 'pointerup') return;
   if (fold.press > .30) { fold.strike(f.p[0], f.p[1], Math.min(1, .3 + .8 * fold.press)); navigator.vibrate?.([8, 30, 12, 40, 6]); } else if (performance.now() - f.t < 260 && f.moved < 9) fold.strike(f.p[0], f.p[1], .16 + .35 * f.f); };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { hover = null; });
-canvas.addEventListener('wheel', e => { e.preventDefault(); sound.unlock(); fold.zv = Math.max(-3, Math.min(3, fold.zv - e.deltaY * (e.deltaMode === 1 ? 18 : 1) * (e.ctrlKey ? .02 : .0032))); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); sound.unlock(); wheelT = performance.now(); if (!e.ctrlKey && Math.abs(e.deltaX) > 1) fold.shape(e.deltaX * .0012, 0); fold.zv = Math.max(-3, Math.min(3, fold.zv - e.deltaY * (e.deltaMode === 1 ? 18 : 1) * (e.ctrlKey ? .02 : .0032))); }, { passive: false });
 let gs = 1; for (const n of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(n, e => { e.preventDefault(); if (F.size) return; if (n === 'gesturestart') gs = e.scale; else if (n === 'gesturechange') { fold.zv += Math.log(e.scale / gs) * 3; gs = e.scale; } }, { passive: false });
 addEventListener('contextmenu', e => e.preventDefault());
-const keys = new Set(); addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; if (/^(Arrow|[+\-= ])/.test(e.key)) { sound.unlock(); if (e.key === ' ' && !e.repeat && fold.press < .05) keys.add(' '); else keys.add(e.key); e.preventDefault(); } }); addEventListener('keyup', e => { if (e.key === ' ' && fold.press > .05) fold.strike(0, 0, Math.min(1, .2 + .9 * fold.press)); keys.delete(e.key); }); addEventListener('blur', () => keys.clear());
+const keys = new Set(); addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey) return; if (/^(Arrow|Shift|[+\-= ])/.test(e.key)) { sound.unlock(); if (e.key === ' ' && !e.repeat && fold.press < .05) keys.add(' '); else keys.add(e.key); e.preventDefault(); } }); addEventListener('keyup', e => { if (e.key === ' ' && fold.press > .05) fold.strike(0, 0, Math.min(1, .2 + .9 * fold.press)); keys.delete(e.key); }); addEventListener('blur', () => keys.clear());
 
 export function frame(dt) {
   let hold = keys.has(' '); for (const f of F.values()) { f.still += dt; if (F.size === 1 && f.still > .13) hold = true; } fold.pressT = hold ? 1 : 0; // ruhiges Halten sinkt ein wie ein Schritt in Schnee
-  const k = dt * .55; if (keys.has('ArrowLeft')) fold.drag(-k, 0); if (keys.has('ArrowRight')) fold.drag(k, 0); if (keys.has('ArrowUp')) fold.drag(0, -k); if (keys.has('ArrowDown')) fold.drag(0, k); if (keys.has('+') || keys.has('=')) fold.zv += dt * 3; if (keys.has('-')) fold.zv -= dt * 3;
+  const k = dt * .55; const mv = (x, y) => keys.has('Shift') ? fold.shape(x, y) : fold.drag(x, y); if (keys.has('ArrowLeft')) mv(-k, 0); if (keys.has('ArrowRight')) mv(k, 0); if (keys.has('ArrowUp')) mv(0, -k); if (keys.has('ArrowDown')) mv(0, k); if (keys.has('+') || keys.has('=')) fold.zv += dt * 3; if (keys.has('-')) fold.zv -= dt * 3;
   const a = 1 - Math.exp(-dt * 1.8), cl = x => Math.max(-1, Math.min(1, x)); fold.tilt[0] += (.13 * cl(-look[1]) + .035 * Math.sin(fold.time * .11) + .02 - fold.tilt[0]) * a; fold.tilt[1] += (.13 * cl(look[0]) + .035 * Math.cos(fold.time * .09) - fold.tilt[1]) * a; fold.roll += dt * .012;
   fold.step(dt, sound); sound.flush(); gfx.render(fold, dt);
 }
