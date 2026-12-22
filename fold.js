@@ -44,7 +44,7 @@ export class Fold {
   }
   optics() {
     const u = .5 + .5 * sin(this.a[0] * .33 + this.a[1] * .41), n = 1.34 + .55 * u * u + .12 * this.press; // Eis .. Quarz .. fast Diamant
-    return { ...this.U, D: 4.2, B: this.B, Q: new Float32Array(this.q3()), Z: this.Z, H: this.H, C: this.C, M: [n, .036 + .075 * u, .34 + .5 * u + .3 * this.press, this.press], K: [.20 - .08 * u, .10, .07 + .06 * u, .20 + .16 * this.press + .35 * this.crack] };
+    return { ...this.U, D: 4.2, B: this.B, Q: new Float32Array(this.q3()), Z: this.Z, H: this.H, C: this.C, M: [n, .036 + .075 * u, .34 + .5 * u + .3 * this.press, this.press], K: [.075 - .03 * u, .035, .025 + .02 * u, .20 + .16 * this.press + .35 * this.crack] };
   }
   q3() { const [a, b] = this.tilt, m = mul(rot(0, 1, this.roll), mul(rot(1, 2, a), rot(0, 2, b))); return [0, 1, 2].flatMap(c => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]]); }
   // ---- Bewegung ------------------------------------------------------------------------
@@ -58,7 +58,7 @@ export class Fold {
   move(dx, dy, gain) { if (hypot(dx, dy) < 1e-5) return; this.px = (this.px || 0) + dx * gain; this.py = (this.py || 0) + dy * gain; }
   strike(x, y, e) { this.crackV += 5.5 * e; this.hits.push([x, y, .8, e]); }
   step(dt, emit) {
-    dt = min(dt, .05); this.time += dt; const old = [...this.a], on = this.needle, of = this.facet, idle = .3 + .7 * exp(-this.calm * .5);
+    dt = min(dt, .05); this.time += dt; const old = [...this.a], on = this.needle, of = this.facet, idle = .12 + .88 * exp(-this.calm * .8);
     this.at[0] += dt * .035 * idle; this.at[1] += dt * .024 * idle; this.at[2] += dt * .013 * idle;                   // lebt auch unberuehrt
     const k = 1 - exp(-dt * 5.5); for (let i = 0; i < 3; i++) this.a[i] += (this.at[i] - this.a[i]) * k; this.needle += (this.nt - this.needle) * k; this.facet += (this.ft - this.facet) * k;
     const d = this.a.map((v, i) => v - old[i]);

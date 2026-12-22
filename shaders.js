@@ -21,7 +21,7 @@ export const ENV = HEAD + `out vec4 o;uniform vec2 uR;
 void main(){vec2 u=gl_FragCoord.xy/uR;float a=(u.x-.5)*2.*PI,b=(u.y-.5)*PI;vec3 d=vec3(cos(b)*sin(a),sin(b),-cos(b)*cos(a));
  vec3 c=vec3(.0015,.0018,.0024);
  for(int i=0;i<7;i++){float f=float(i);vec3 k=normalize(h33(vec3(f*3.1+2.,f+5.,9.))-.5),t=normalize(cross(k,vec3(.2,.9,.4))),w=cross(k,t);float z=dot(d,k);vec2 e=vec2(dot(d,t),dot(d,w))/max(z,.01);
-  c+=smoothstep(.30,.02,abs(e.x))*smoothstep(1.5,.1,abs(e.y))*step(0.,z)*(i<3?.75:.30);}
+  c+=smoothstep(.26,.17,abs(e.x))*smoothstep(1.3,.7,abs(e.y))*step(0.,z)*(i<4?1.9:.65)*(.22+.78*pow(clamp(.5+.5*e.y/1.3,0.,1.),1.7))*(.75+.25*smoothstep(-.1,.1,sin(e.y*13.+f)));}
  for(int i=0;i<60;i++){float f=float(i);vec3 k=normalize(h33(vec3(f*1.7+.3,f*2.3+4.,f+11.))-.5);float big=i<7?1.:0.,r=mix(.006+.009*h11(f),.020+.018*h11(f+9.),big),x=acos(clamp(dot(d,k),-1.,1.));c+=smoothstep(r,r*.5,x)*mix(90.,110.,big);}
  for(int l=0;l<2;l++){float g=l==0?10.:21.;vec3 p=d*g+float(l)*7.,i=floor(p),h=h33(i+float(l)*31.);float on=step(l==0?.80:.88,h13(i+2.)),x=length(fract(p)-.3-.4*h);c+=on*smoothstep(.15,.06,x)*(3.+30.*h.y*h.y*h.y);}
  o=enc(c);}`;
@@ -85,9 +85,9 @@ void main(){
    if(a<max(px*(tot+s)*cone,1.5e-4)){hit=true;break;}pr=a;st=a*om;s+=st;if(s>mx||(!in_&&dot(P+D*s,P+D*s)>14.&&dot(P+D*s,D)>0.))break;}
   if(!hit&&s<mx&&(in_||(b==0&&pr<.06))){hit=true;s-=st;if(sl>.01)s+=min(pr/sl,.6);} // Schrittvorrat erschoepft: auf ebenen Flaechen trifft die Gerade exakt
   vec3 g=uK.w*vec3(1.,.97,.93)*glow(P,D,min(s,6.),.045);
-  if(in_){col+=w*cw*min(g*.13,vec3(3.));w*=exp(-uK.rgb*s);}else col+=w*cw*g*.045;
+  if(in_){col+=w*cw*min(g*.045,vec3(3.));w*=exp(-uK.rgb*s);}else col+=w*cw*g*.012;
   P+=D*s;tot+=s;
-  if(!hit){col+=b==0?env(D,0.)*.0+vec3(.0016,.002,.003):w*fire(normalize(R),D,normalize(B),cw,lod);w=vec3(0);break;}
+  if(!hit){col+=b==0?env(D,0.)*.0+vec3(.0006,.0008,.0014):w*fire(normalize(R),D,normalize(B),cw,lod);w=vec3(0);break;}
   float ep=max(px*tot*(b<2?1.:1.5),3e-4);vec3 n=nrm(P,ep*.6);if(dot(n,n)<.5)n=-D;float tr=gTrap;
   if(in_)n=-n;float c=-dot(n,D);if(c<.02){n=normalize(n-D*(.02-c+.01));c=.02;}
   float e=in_?n1:1./n1,F=fres(c,e);
@@ -95,7 +95,7 @@ void main(){
   vec3 fl=film(c,uM.z*(.6+.35*sin(tr*5.+length(P)*1.3)));
   vec3 L=normalize(-P);vec3 H=normalize(L-D);float sp=pow(max(dot(n,H),0.),700.)*9.+pow(max(dot(n,H),0.),60.)*.35;
   if(!in_){
-   vec3 rf=reflect(D,n);col+=w*cw*(F*env(rf,b==0?0.:1.5)+(.035+F)*mix(vec3(.4),fl,.72)*env(rf,3.5)*1.4+uK.w*sp*(.3+fl)*.5);w*=1.-F;
+   vec3 rf=reflect(D,n);col+=w*cw*(F*mix(vec3(1),fl*1.7,.5)*env(rf,b==0?0.:1.)+uK.w*sp*(.3+fl)*.5);w*=1.-F;
    R=refract(normalize(R),n,1./(n1-dn));B=refract(normalize(B),n,1./(n1+dn));D=refract(D,n,e);P-=n*ep*2.;in_=true;
   }else if(F>.999){R=reflect(R,n);B=reflect(B,n);D=reflect(D,n);col+=w*cw*uK.w*sp*.12;P+=n*ep*2.;}
   else{
@@ -103,9 +103,9 @@ void main(){
    if(F>.45){col+=w*(1.-F)*fire(Tr,T,Tb,k,lod);w*=F;R=reflect(R,n);B=reflect(B,n);D=reflect(D,n);P+=n*ep*2.;}
    else{col+=w*cw*F*fl*uK.w*sp*.4;w*=1.-F;cw=k;R=Tr;B=Tb;D=normalize(T);P-=n*ep*2.;in_=false;}
   }
-  lod=min(lod+(b<1?.2:.65),3.5);if(max(w.r,max(w.g,w.b))<.03)break;
+  lod=min(lod+(b<1?.0:.4),2.2);if(max(w.r,max(w.g,w.b))<.03)break;
  }
- if(max(w.r,max(w.g,w.b))>.02)col+=w*fire(normalize(R),D,normalize(B),cw,3.)*.6;
+ if(max(w.r,max(w.g,w.b))>.02)col+=w*fire(normalize(R),D,normalize(B),cw,2.5)*.8;
  if(any(isnan(col))||any(isinf(col)))col=vec3(0);
  o=enc(col);}`;
 
@@ -138,10 +138,14 @@ export const UP = HEAD + `out vec4 o;uniform sampler2D uA,uH;uniform vec2 uR;uni
 void main(){vec2 p=1./vec2(textureSize(uA,0)),u=gl_FragCoord.xy/uR;vec3 c=dec(textureLod(uA,u,0.).rgb)*4.;
  for(int i=0;i<4;i++){vec2 k=vec2(i&1,i>>1)*2.-1.;c+=dec(textureLod(uA,u+p*k,0.).rgb);c+=dec(textureLod(uA,u+p*(i<2?vec2(k.x,0):vec2(0,k.x))*1.5,0.).rgb)*2.;}
  o=enc(c/16.*uK+dec(textureLod(uH,u,0.).rgb));}`;
-export const FINAL = HEAD + ITM + `out vec4 o;uniform sampler2D uA,uB;uniform vec2 uR;uniform float uT,uFade;
+// Belichtung: folgt traege der mittleren Helligkeit, damit jede Gestalt gleich strahlt
+export const EXPO = HEAD + ITM + `out vec4 o;uniform sampler2D uA,uH;uniform float uK;
+void main(){float s=0.;for(int i=0;i<100;i++){vec2 u=.14+.72*(vec2(i%10,i/10)+.5)/10.;s+=log(dot(it(textureLod(uA,u,0.).rgb),vec3(.2126,.7152,.0722))+.004);}
+ float e=clamp(.135/exp(s/100.),.75,3.2);o=vec4(vec3(mix(texelFetch(uH,ivec2(0),0).r,e*.25,uK)),1);}`;
+export const FINAL = HEAD + ITM + `out vec4 o;uniform sampler2D uA,uB;uniform vec2 uR;uniform float uT,uFade;uniform sampler2D uE;
 vec3 S(vec2 u){return textureLod(uA,u,0.).rgb;}
 vec3 aces(vec3 x){x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);}
 void main(){vec2 u=gl_FragCoord.xy/uR,p=1./vec2(textureSize(uA,0));vec3 c=S(u);
- vec3 j=(S(u+vec2(p.x,0))+S(u-vec2(p.x,0))+S(u+vec2(0,p.y))+S(u-vec2(0,p.y)))*.25;c=it(clamp(c+(c-j)*.45,0.,.9985));
- c+=dec(textureLod(uB,u,0.).rgb)*.10;vec2 v=u-.5;c*=1.-dot(v,v)*.55;
- c=aces(c*1.25*uFade);c=pow(c,vec3(1./2.2));c+=(h12(gl_FragCoord.xy+fract(uT)*91.)-.5)/180.;o=vec4(c,1);}`;
+ vec3 j=(S(u+vec2(p.x,0))+S(u-vec2(p.x,0))+S(u+vec2(0,p.y))+S(u-vec2(0,p.y)))*.25;c=it(clamp(c+(c-j)*.5,0.,.9985));
+ c+=dec(textureLod(uB,u,0.).rgb)*.055;vec2 v=u-.5;c*=1.-dot(v,v)*.35;
+ float Y=dot(c,vec3(.2126,.7152,.0722));c=max(mix(vec3(Y),c,1.22),0.);c=aces(c*4.*texelFetch(uE,ivec2(0),0).r*uFade);c=pow(c,vec3(1./2.2));c=mix(c,c*c*(3.-2.*c),.45);c+=(h12(gl_FragCoord.xy+fract(uT)*91.)-.5)/180.;o=vec4(c,1);}`;

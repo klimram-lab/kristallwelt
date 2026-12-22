@@ -1,15 +1,15 @@
-import { VERT, ENV, TRACE, TAA, DOWN, UP, FINAL } from './shaders.js';
+import { VERT, ENV, TRACE, TAA, DOWN, UP, EXPO, FINAL } from './shaders.js';
 export class Renderer {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
     if (!gl) throw new Error('webgl2');
     this.canvas = canvas; this.hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     gl.bindVertexArray(gl.createVertexArray()); if (this.hdr && !this.target(4, 4)) this.hdr = false;
-    this.P = {}; for (const [k, s] of Object.entries({ ENV, TRACE, TAA, DOWN, UP, FINAL })) this.P[k] = this.program(s);
+    this.P = {}; for (const [k, s] of Object.entries({ ENV, TRACE, TAA, DOWN, UP, EXPO, FINAL })) this.P[k] = this.program(s);
     const small = this.small = Math.min(screen.width, screen.height) < 700; this.env = this.target(small ? 1024 : 2048, small ? 512 : 1024, true);
     this.use('ENV', this.env); gl.uniform2f(this.u('uR'), this.env.w, this.env.h); this.draw();
     gl.bindTexture(gl.TEXTURE_2D, this.env.t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.scale = small ? .30 : (devicePixelRatio > 1.5 ? .3 : .5); this.phase = 0; this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 30; this.base = 17; this.cap = 1; this.hold = 600; this.free = 0; this.drop = null;
+    this.scale = small ? .30 : (devicePixelRatio > 1.5 ? .3 : .5); this.phase = 0; this.x0 = this.target(1, 1); this.x1 = this.target(1, 1); this.frame = 0; this.ema = 17; this.fade = 0; this.cool = 30; this.base = 17; this.cap = 1; this.hold = 600; this.free = 0; this.drop = null;
     this.q = small ? { steps: 56, inn: 20, bounce: 4 } : { steps: 80, inn: 24, bounce: 5 };
   }
   program(fs) {
@@ -69,9 +69,10 @@ export class Renderer {
     this.tex('uEnv', this.env.t, 0); this.draw();
     const dr = st.roll - (this.roll ?? st.roll); this.roll = st.roll; const mv = st.motion * Math.min(this.canvas.width, this.canvas.height) * .5 * dt; // mv: Bildpunkte je Bild
     this.use('TAA', this.h1); this.tex('uA', this.rt.t, 0); this.tex('uH', this.h0.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform2f(this.u('uJ'), J[0], J[1]);
-    gl.uniform4f(this.u('uK'), this.fresh ? 0 : Math.max(.45, Math.min(10, .9 / Math.max(mv, 1e-3))), 1 + 5 * Math.exp(-mv * 2.5), Math.cos(dr), Math.sin(dr)); gl.uniform1f(this.u('uS'), Math.exp(-mv * mv * 1.5)); this.fresh = false; this.draw(); [this.h0, this.h1] = [this.h1, this.h0];
+    gl.uniform4f(this.u('uK'), this.fresh ? 0 : Math.max(.45, Math.min(5, .12 / Math.max(mv, 1e-3))), 1 + 5 * Math.exp(-mv * 2.5), Math.cos(dr), Math.sin(dr)); gl.uniform1f(this.u('uS'), Math.exp(-mv * mv * 1.5)); this.fresh = false; this.draw(); [this.h0, this.h1] = [this.h1, this.h0];
     let src = this.h0; this.bl.forEach((t, i) => { this.use('DOWN', t); this.tex('uA', src.t, 0); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uF'), i === 0 ? 1 : 0); this.draw(); src = t; });
     for (let i = this.bl.length - 2; i >= 0; i--) { const t = this.bu[i]; this.use('UP', t); this.tex('uA', src.t, 0); this.tex('uH', this.bl[i].t, 1); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uK'), .9); this.draw(); src = t; }
-    this.use('FINAL', null); this.tex('uA', this.h0.t, 0); this.tex('uB', src.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform1f(this.u('uT'), st.time); gl.uniform1f(this.u('uFade'), this.fade * this.fade); this.draw();
+    this.use('EXPO', this.x1); this.tex('uA', this.h0.t, 0); this.tex('uH', this.x0.t, 1); gl.uniform1f(this.u('uK'), this.frame < 4 ? 1 : 1 - Math.exp(-Math.min(dt, .05) * 2.2)); this.draw(); [this.x0, this.x1] = [this.x1, this.x0];
+    this.use('FINAL', null); this.tex('uE', this.x0.t, 2); this.tex('uA', this.h0.t, 0); this.tex('uB', src.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform1f(this.u('uT'), st.time); gl.uniform1f(this.u('uFade'), this.fade * this.fade); this.draw();
   }
 }

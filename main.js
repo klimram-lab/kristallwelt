@@ -27,7 +27,7 @@ const keys = new Set(); addEventListener('keydown', e => { if (e.metaKey || e.ct
 export function frame(dt) {
   let hold = keys.has(' '); for (const f of F.values()) { f.still += dt; if (F.size === 1 && f.still > .13) hold = true; } fold.pressT = hold ? 1 : 0; // ruhiges Halten sinkt ein wie ein Schritt in Schnee
   const k = dt * .55; const mv = (x, y) => keys.has('Shift') ? fold.shape(x, y) : fold.drag(x, y); if (keys.has('ArrowLeft')) mv(-k, 0); if (keys.has('ArrowRight')) mv(k, 0); if (keys.has('ArrowUp')) mv(0, -k); if (keys.has('ArrowDown')) mv(0, k); if (keys.has('+') || keys.has('=')) fold.zv += dt * 3; if (keys.has('-')) fold.zv -= dt * 3;
-  const a = 1 - Math.exp(-dt * 1.8), cl = x => Math.max(-1, Math.min(1, x)); fold.tilt[0] += (.13 * cl(-look[1]) + .035 * Math.sin(fold.time * .11) + .02 - fold.tilt[0]) * a; fold.tilt[1] += (.13 * cl(look[0]) + .035 * Math.cos(fold.time * .09) - fold.tilt[1]) * a; fold.roll += dt * .012;
+  const a = 1 - Math.exp(-dt * 1.8), cl = x => Math.max(-1, Math.min(1, x)); fold.tilt[0] += (.13 * cl(-look[1]) + .035 * Math.sin(fold.time * .11) + .02 - fold.tilt[0]) * a; fold.tilt[1] += (.13 * cl(look[0]) + .035 * Math.cos(fold.time * .09) - fold.tilt[1]) * a; fold.roll += dt * (.004 + .010 * Math.exp(-fold.calm * .6));
   fold.step(dt, sound); sound.flush(); gfx.render(fold, dt);
 }
 let run = true; function loop(t) { if (run) requestAnimationFrame(loop); const ms = t - last; last = t; if (ms <= 0) return; gfx.adapt(ms); frame(Math.min(.05, ms / 1000)); }
