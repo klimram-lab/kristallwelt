@@ -1,17 +1,17 @@
-// AudioWorklet: reicht Ereignisse an den C++-Kern weiter, sonst nichts.
-class Kristall extends AudioWorkletProcessor {
+// AudioWorklet: reicht Parameterstrom und Ereignisse an den C++-Kern weiter.
+// Mit SharedArrayBuffer ohne Umweg und ohne Speicheranforderung, sonst ueber Nachrichten.
+class Knister extends AudioWorkletProcessor {
   constructor(o) {
-    super(); this.q = []; this.x = null;
-    const x = new WebAssembly.Instance(new WebAssembly.Module(o.processorOptions.wasm), {}).exports;
-    if (x._initialize) x._initialize();
-    x.k_init(sampleRate); this.x = x; this.buf = x.memory.buffer; this.map();
-    this.port.onmessage = e => { const m = e.data; if (m.pitch !== undefined) x.k_pitch(m.pitch); else if (m.gain !== undefined) x.k_gain(m.gain); else for (const v of m) { this.a.set(v.a); x.k_event(v.t, v.b, v.o, 0); } };
+    super(); const p = o.processorOptions, x = this.x = new WebAssembly.Instance(new WebAssembly.Module(p.wasm), {}).exports; x.k_init(sampleRate);
+    this.P = new Float32Array(x.memory.buffer, x.k_params(), 8); this.O = new Float32Array(x.memory.buffer, x.k_out(), 256); this.L = this.O.subarray(0, 128); this.R = this.O.subarray(128);
+    if (p.sab) { this.f = new Float32Array(p.sab, 16); this.h = new Int32Array(p.sab, 0, 4); this.r = 0; }
+    this.port.onmessage = e => { const m = e.data; this.P.set(m.p); for (const q of m.e) this.ev(q[0], q[1], q[2], q[3], q[4]); };
   }
-  map() { const m = this.x.memory.buffer; this.a = new Float32Array(m, this.x.k_args(), 16); this.out = new Float32Array(m, this.x.k_out(), 256); }
+  ev(k, a, b, c, e) { if (k === 2) this.x.k_fracture(a, b, c, e); else this.x.k_crossing(k, a, b, c, e); }
   process(_, [o]) {
-    const n = o[0].length; let done = 0;
-    while (done < n) { const k = Math.min(128, n - done); this.x.k_process(k); o[0].set(this.out.subarray(0, k), done); if (o[1]) o[1].set(this.out.subarray(128, 128 + k), done); done += k; }
-    return true;
+    if (this.h) { for (let i = 0; i < 8; i++) this.P[i] = this.f[i]; const w = Atomics.load(this.h, 0); if (w - this.r > 60) this.r = w - 60; while (this.r < w) { const i = 8 + (this.r++ & 63) * 5, f = this.f; this.ev(f[i], f[i + 1], f[i + 2], f[i + 3], f[i + 4]); } }
+    if (o[0].length !== 128) return true;
+    this.x.k_process(128); o[0].set(this.L); if (o[1]) o[1].set(this.R); return true;
   }
 }
-registerProcessor('kristall', Kristall);
+registerProcessor('knister', Knister);
