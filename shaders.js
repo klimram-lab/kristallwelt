@@ -27,7 +27,7 @@ void main(){vec2 u=gl_FragCoord.xy/uR;float a=(u.x-.5)*2.*PI,b=(u.y-.5)*PI;vec3 
  o=enc(c);}`;
 
 export const TRACE = HEAD + `out vec4 o;
-uniform vec2 uR,uJ;uniform float uPx,uTan,uD,uZ,uTime;uniform int uSteps,uIn,uBounce;
+uniform vec2 uR,uJ;uniform float uPx,uBev,uTan,uD,uZ,uTime;uniform int uSteps,uIn,uBounce,uFi;
 const int NS=6;
 uniform mat4 uA[NS],uF[NS],uF2[NS];uniform vec4 uO[NS],uG[NS],uP[NS],uT[NS]; // je Schale eine eigene Gestalt
 // uP: Skalierung, Tracht, Groesse, zweite Stufe   uT: Stufenbau aussen, Stufengruben, Stufenhoehe, Skelettbreite
@@ -75,20 +75,20 @@ float glow(vec3 o,vec3 d,float t,float r){float s=-dot(o,d),q=sqrt(max(dot(o,o)-
 void main(){
  vec2 uv=(gl_FragCoord.xy+uJ-.5*uR)/min(uR.x,uR.y)*2.;
  vec3 P=vec3(0,0,uD),D=normalize(vec3(uv*uTan,-1)),R=D,B=D,col=vec3(0),w=vec3(1),cw=vec3(1);
- float px=uPx,tot=0.,lod=0.;bool in_=false;float n1=uM.x,dn=uM.y;
+ float dep=0.,px=uPx,tot=0.,lod=0.;bool in_=false;float n1=uM.x,dn=uM.y;
  float t=max(0.,uD-3.4);P+=D*t;tot=t;
  for(int b=0;b<uBounce;b++){
   // Sphaerenverfolgung; innen auf dem Betrag desselben Feldes
   float s=0.,h=0.;bool hit=false;int M=b==0?uSteps:uIn;float mx=b==0?7.:4.,cone=b<1?.6:1.6*float(b);
-  gFine=b<2;float om=1.45,pr=0.,st=0.,sl=0.; // weiter Schritt mit Rueckversicherung: ueberlappen sich die freien Kugeln nicht, zurueck
-  for(int i=0;i<M;i++){h=map(P+D*s);float a=in_?-h:h;if(om>1.&&pr+abs(a)<st){s-=st-pr;st=pr;om=1.;continue;}if(st>0.)sl=(pr-a)/st;
+  gFine=b<uFi;bool ins=!in_;float om=1.45,pr=0.,st=0.,sl=0.; // weiter Schritt mit Rueckversicherung: ueberlappen sich die freien Kugeln nicht, zurueck
+  for(int i=0;i<M;i++){h=map(P+D*s);ins=ins||h<0.;float a=!ins?h+2e-3:in_?-h:h;if(om>1.&&pr+abs(a)<st){s-=st-pr;st=pr;om=1.;continue;}if(st>0.)sl=(pr-a)/st;
    if(a<max(px*(tot+s)*cone,1.5e-4)){hit=true;break;}pr=a;st=a*om;s+=st;if(s>mx||(!in_&&dot(P+D*s,P+D*s)>14.&&dot(P+D*s,D)>0.))break;}
-  if(!hit&&s<mx&&(in_||(b==0&&pr<.06))){hit=true;s-=st;if(sl>.01)s+=min(pr/sl,.6);} // Schrittvorrat erschoepft: auf ebenen Flaechen trifft die Gerade exakt
+  if(!hit&&s<mx&&(in_||(b==0&&pr<.06))){hit=true;s-=st;if(sl>.01)s+=min(pr/sl,.6);if(b==0&&abs(map(P+D*s))>.008)hit=false;} // Schrittvorrat erschoepft: auf ebenen Flaechen trifft die Gerade exakt
   vec3 g=uK.w*vec3(1.,.97,.93)*glow(P,D,min(s,6.),.045);
   if(in_){col+=w*cw*min(g*.045,vec3(3.));w*=exp(-uK.rgb*s);}else col+=w*cw*g*.012;
-  P+=D*s;tot+=s;
+  P+=D*s;tot+=s;if(b==0)dep=hit?tot:uD;
   if(!hit){col+=b==0?env(D,0.)*.0+vec3(.0006,.0008,.0014):w*fire(normalize(R),D,normalize(B),cw,lod);w=vec3(0);break;}
-  float ep=max(px*tot*(b<2?1.:1.5),3e-4);vec3 n=nrm(P,ep*.6);if(dot(n,n)<.5)n=-D;float tr=gTrap;
+  float ep=max(px*tot*(b<2?1.:1.5),3e-4);vec3 n=nrm(P,ep*(b==0?uBev:.6));if(dot(n,n)<.5)n=-D;float tr=gTrap;
   if(in_)n=-n;float c=-dot(n,D);if(c<.02){n=normalize(n-D*(.02-c+.01));c=.02;}
   float e=in_?n1:1./n1,F=fres(c,e);
   // hauchduenne Schicht auf jeder Netzebene: Dicke folgt der Faltung, nicht einer Farbtabelle
@@ -107,22 +107,24 @@ void main(){
  }
  if(max(w.r,max(w.g,w.b))>.02)col+=w*fire(normalize(R),D,normalize(B),cw,2.5)*.8;
  if(any(isnan(col))||any(isinf(col)))col=vec3(0);
- o=enc(col);}`;
+ o=vec4(enc(col).rgb,dep*.125);}`; // Alpha: Tiefe des ersten Treffers, fuer die Rueckverfolgung
 
 // Zeitliche Rekonstruktion in voller Bildschirmaufloesung. Jeder Strahl trifft eine andere Stelle
 // zwischen den Bildpunkten; die Treffer werden dort abgelegt, wo sie wirklich liegen. Die Eigendrehung
-// des Kristalls ist eine exakte Bilddrehung und wird mitgefuehrt. Alpha = gesammeltes Gewicht.
-export const TAA = HEAD + `out vec4 o;uniform sampler2D uA,uH;uniform vec2 uR,uJ;uniform vec4 uK;uniform float uS; // uK: Hoechstgewicht, Klemme, cos, sin   uS: Ruhe
+// des Kristalls wird mitgefuehrt (auch die raeumliche, ueber die Tiefe). Alpha = gesammeltes Gewicht.
+export const TAA = HEAD + `out vec4 o;uniform sampler2D uA,uH;uniform vec2 uR,uJ;uniform vec4 uK;uniform float uS;uniform mat3 uW;uniform vec4 uV; // uW: Drehung seit dem letzten Bild   uV: Kameraabstand, Oeffnung, Stuelpmass, letzter Abstand   uK: Hoechstgewicht, Klemme, cos, sin   uS: Ruhe
 vec3 tm(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));} vec3 it(vec3 c){return c/max(1.-max(c.r,max(c.g,c.b)),1e-3);}
 void main(){vec2 rt=vec2(textureSize(uA,0)),x=gl_FragCoord.xy/uR*rt,z=uR/rt;ivec2 c0=ivec2(floor(x-uJ)),mx=ivec2(rt)-1;
  vec3 n=vec3(0),b=vec3(0),m=vec3(0),v=vec3(0),S9[9];float wn=0.,wb=0.;float xx=0.,yy=0.,xy=0.;
  for(int i=0;i<9;i++){vec3 c=tm(dec(texelFetch(uA,clamp(c0+ivec2(i%3-1,i/3-1),ivec2(0),mx),0).rgb));S9[i]=c;m+=c;v+=c*c;}
  // Kantenrichtung aus dem Strukturtensor: quer zur Kante scharf, laengs geglaettet
  for(int i=0;i<4;i++){int k=i+i/2;vec3 q=vec3(.3,.5,.2);float gx=dot(S9[k+1]-S9[k]+S9[k+4]-S9[k+3],q),gy=dot(S9[k+3]-S9[k]+S9[k+4]-S9[k+1],q);xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}
- float df=xx-yy,l=sqrt(df*df+4.*xy*xy),co=l/(xx+yy+1e-4);vec2 dir=l>1e-6?normalize(vec2(df+l,2.*xy)+vec2(1e-6,0)):vec2(1,0);if(df<0.&&abs(xy)<1e-6)dir=vec2(0,1);float ka=mix(2.2,4.2,co),kb=mix(2.2,.75,co);
- for(int i=0;i<9;i++){vec2 d=vec2(c0+ivec2(i%3-1,i/3-1))+.5+uJ-x,e=d*z;float a=exp(-dot(e,e)*1.9),dx=dot(d,dir),dy=dot(d,vec2(-dir.y,dir.x)),w=exp(-dx*dx*ka-dy*dy*kb);vec3 u=S9[i]-m/9.;w/=1.+(1.-uS)*6.*dot(u,u);n+=S9[i]*a;wn+=a;b+=S9[i]*w;wb+=w;}
+ float df=xx-yy,l=sqrt(df*df+4.*xy*xy),co=l/(xx+yy+1e-4);vec2 dir=l>1e-6?normalize(vec2(df+l,2.*xy)+vec2(1e-6,0)):vec2(1,0);if(df<0.&&abs(xy)<1e-6)dir=vec2(0,1);float so=mix(uK.w,1.,uS),ka=mix(2.2,4.2,co)*so,kb=mix(2.2,.75,co)*so;
+ for(int i=0;i<9;i++){vec2 d=vec2(c0+ivec2(i%3-1,i/3-1))+.5+uJ-x,e=d*z;float a=exp(-dot(e,e)*1.9),dx=dot(d,dir),dy=dot(d,vec2(-dir.y,dir.x)),w=exp(-dx*dx*ka-dy*dy*kb);vec3 u=S9[i]-m/9.;w/=1.+(1.-uS)*uK.z*dot(u,u);n+=S9[i]*a;wn+=a;b+=S9[i]*w;wb+=w;}
  b/=wb;m/=9.;v=sqrt(max(v/9.-m*m,0.));
- vec2 h=gl_FragCoord.xy-.5*uR;h=mat2(uK.z,uK.w,-uK.w,uK.z)*h+.5*uR;vec4 H=vec4(b,0);
+ float zd=9.;for(int i=0;i<9;i++)zd=min(zd,texelFetch(uA,clamp(c0+ivec2(i%3-1,i/3-1),ivec2(0),mx),0).a);
+ float mr=min(uR.x,uR.y)*.5;vec3 Pw=vec3(0,0,uV.x)+normalize(vec3((gl_FragCoord.xy-.5*uR)/mr*uV.y,-1))*zd*8.;Pw=uW*Pw*uV.z; // wo lag dieser Punkt der Oberflaeche im letzten Bild
+ vec2 h=Pw.xy/((uV.w-Pw.z)*uV.y)*mr+.5*uR;vec4 H=vec4(b,0);
  if(uK.x>0.&&all(greaterThan(h,vec2(1)))&&all(lessThan(h,uR-1.))){ // Catmull-Rom: dreht die Vorgeschichte ohne Weichzeichnen
   vec2 p=floor(h-.5)+.5,f=h-p,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2,t0=(p-1.)/uR,t3=(p+2.)/uR,t12=(p+w2/w12)/uR;
   vec4 S=textureLod(uH,vec2(t12.x,t0.y),0.)*w12.x*w0.y+textureLod(uH,vec2(t0.x,t12.y),0.)*w0.x*w12.y+textureLod(uH,t12,0.)*w12.x*w12.y+textureLod(uH,vec2(t3.x,t12.y),0.)*w3.x*w12.y+textureLod(uH,vec2(t12.x,t3.y),0.)*w12.x*w3.y;

@@ -12,6 +12,7 @@ export class Fold {
   constructor() {
     this.time = 0; this.target = .27; this.A = mul(rot(0, 2, .5), mul(rot(1, 2, .35), mul(rot(0, 3, .42), rot(1, 3, .27))));
     this.tilt = [.05, -.04]; this.roll = 0;              // Lage der Hauptachse
+    this.R = I(); this.w = [0, 0, 0]; this.slip = 0; this.back = 0; this.brake = 0; // raeumliche Drehung des ganzen Koerpers: Lage und Drehimpuls
     this.a = [.9, .4, 0]; this.at = [.9, .4, 0];        // Phasen der inneren Faltung und ihre Ziele
     this.zoom = .35; this.oct = 0; this.zv = 0; this.ev = 0; // Naehe, Schalenzaehler, Stuelptempo, Stuelpphase
     this.needle = 0; this.nt = 0; this.facet = .42; this.ft = .42; // Nadel (+) / Blaettchen (-), Facettenreichtum
@@ -31,22 +32,22 @@ export class Fold {
       // Stuelpen: Doppeldrehung durch die vierte Achse. Innen wandert nach aussen, Schale fuer Schale versetzt
       S.A = mul(mul(rot(2, 3, ph * .9 + .35 * sin(e)), rot(0, 3, ph * .55)), this.A);
       S.F = mul(rot(0, 3, .30 * sin(X)), mul(rot(1, 2, .34 * sin(Y * .83 + .5)), rot(0, 1, .22 * sin(z + X * .37))));
-      const l2 = sm(.40, 1, fa) * sm(.2, 1.05, sc) * .7; // kleine Schalen bleiben schlicht, sonst zerfallen sie in Bildrauschen
+      const l2 = sm(.40, 1, fa) * sm(.2, 1.05, sc) * .7 * (1 - .34 * this.back); // kleine Schalen bleiben schlicht, sonst zerfallen sie in Bildrauschen
       S.F2 = mul(rot(0, 2, .40 * l2 * sin(Y * .6 + 1)), rot(1, 3, .36 * l2 * cos(X * .7)));
       const g = .085 * sin(X * .71 + Y * .53), h = .07 * sin(Y * 1.13 - X * .29); S.G = [g + c * .16 - p * .05, h + c * .10 - p * .05, h * .6 + c * .06, g * .5 - p * .03];
       const s = 1.92 + .16 * sin(X * .39 + 1.1); S.O = [1.0, .55 + .20 * sin(Y * .47), .28 + .2 * sin(X * .53 + 2), .10];
       const hab = .5 + .5 * sin(X * .47 - Y * .61 + .8), sz = (1.02 + (this.bias || 0) + .10 * sin(Y * .57 + z) + .08 * p - .10 * c) * (1 - far) - far * .35;
       S.P = [s, hab, sz, l2];
-      const st = sm(.0, .5, sin(e * 1.3 + this.ev * .7 + X * .31 + .9)), pit = sm(-.1, .5, sin(e * 2.1 - this.ev * .5 + Y * .37 + 2.2)); // glatte Flaechen und gestufte wechseln sich ab
+      const far2 = 1 - .3 * this.back, st = far2 * sm(.0, .5, sin(e * 1.3 + this.ev * .7 + X * .31 + .9)), pit = far2 * sm(-.1, .5, sin(e * 2.1 - this.ev * .5 + Y * .37 + 2.2)); // glatte Flaechen und gestufte wechseln sich ab
       S.T = [sc < .1 ? 0 : st * (1 - far), sc < .1 ? 0 : pit * (1 - far), .088 + .024 * sin(X * .43 + 1) - .022 * fa, -.10 + .17 * sin(Y * .51 + e + this.ev * .6)]; S.sc = sc;
       U.A.set(S.A, j * 16); U.F.set(S.F, j * 16); U.F2.set(S.F2, j * 16); U.O.set(S.O, j * 4); U.G.set(S.G, j * 4); U.P.set(S.P, j * 4); U.T.set(S.T, j * 4);
     }
   }
   optics() {
     const u = .5 + .5 * sin(this.a[0] * .33 + this.a[1] * .41), n = 1.34 + .55 * u * u + .12 * this.press; // Eis .. Quarz .. fast Diamant
-    return { ...this.U, D: 4.2, B: this.B, Q: new Float32Array(this.q3()), Z: this.Z, H: this.H, C: this.C, M: [n, .036 + .075 * u, .34 + .5 * u + .3 * this.press, this.press], K: [.075 - .03 * u, .035, .025 + .02 * u, .20 + .16 * this.press + .35 * this.crack] };
+    return { ...this.U, D: 4.2 + this.back, B: this.B, Q: new Float32Array(this.q3()), Z: this.Z, H: this.H, C: this.C, M: [n, .036 + .075 * u, .34 + .5 * u + .3 * this.press, this.press], K: [.075 - .03 * u, .035, .025 + .02 * u, .20 + .16 * this.press + .35 * this.crack] };
   }
-  q3() { const [a, b] = this.tilt, m = mul(rot(0, 1, this.roll), mul(rot(1, 2, a), rot(0, 2, b))); return [0, 1, 2].flatMap(c => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]]); }
+  q3() { const [a, b] = this.tilt, m = mul(mul(rot(0, 1, this.roll), mul(rot(1, 2, a), rot(0, 2, b))), this.R); return [0, 1, 2].flatMap(c => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]]); }
   // ---- Bewegung ------------------------------------------------------------------------
   // dx, dy in Bildschirmbreiten. Waagrecht und senkrecht greifen an verschiedenen Ebenenpaaren
   // des 4D-Raums an, darum oeffnet sich der Kristall in jede Richtung anders.
@@ -56,9 +57,29 @@ export class Fold {
   // Waehrend des Stuelpens formt der Zeiger: rechts Nadeln, links Blaettchen, hinauf mehr, hinab weniger Facetten
   shape(dx, dy) { this.nt = cl(this.nt + dx * 2.6, -1, 1); this.ft = cl(this.ft - dy * 2.2, 0, 1); this.move(dx, dy, .5); }
   move(dx, dy, gain) { if (hypot(dx, dy) < 1e-5) return; this.px = (this.px || 0) + dx * gain; this.py = (this.py || 0) + dy * gain; }
+  // Der Kristall hat Masse. Ein Zug in Laufrichtung gibt Schwung, ein Zug dagegen rutscht durch wie bei einer Ratsche.
+  // Quer zur Laufrichtung lenkt er. dx, dy wie bei drag; twist: Drehung zweier Finger
+  push(dx, dy, twist = 0) {
+    const q = hypot(dx, dy), w = this.w; this.w[2] = cl(w[2] + twist * 2.2, -7, 7); if (q < 1e-6) return; let ax = dy / q, ay = dx / q; const W = hypot(w[0], w[1]), al = W > .01 ? (ax * w[0] + ay * w[1]) / W : 1; let e = q;
+    if (W > .55 && al < -.2) { this.slip = min(1, this.slip + q * 5); return; }                 // rutscht durch, nichts bremst
+    if (W > .55 && al < .5) { const k = al * W; ax -= al * w[0] / W * (al < 0 ? 1 : 0); ay -= al * w[1] / W * (al < 0 ? 1 : 0); }
+    const g = 6.5 * e / (1 + W * .16); w[0] += ax * g; w[1] += ay * g; const n = hypot(w[0], w[1]); if (n > 9) { w[0] *= 9 / n; w[1] *= 9 / n; }
+    this.at[0] += dx * 2.4; this.at[1] += dy * 2.4; this.px = (this.px || 0) + dx * .5; this.py = (this.py || 0) + dy * .5;
+  }
+  // Doppeltippen: ein Stoss, der den ganzen Koerper in Drehung versetzt. Der Ort bestimmt die Achse
+  whirl(x, y) { const W = hypot(this.w[0], this.w[1]); let ax = -y, ay = x; const q = hypot(ax, ay); if (q < .18) { if (W > .4) { ax = this.w[0] / W; ay = this.w[1] / W; } else { ax = .25; ay = 1; } } else { ax /= q; ay /= q; }
+    if (W > .8 && ax * this.w[0] + ay * this.w[1] < 0) { ax = -ax; ay = -ay; } this.w[0] += ax * 4.2; this.w[1] += ay * 4.2; this.w[2] += (ay > 0 ? -1 : 1) * .5; this.crackV += 1.6; this.spun = (this.spun || 0) + 1; }
+  turn(dt) {
+    const w = this.w, W = hypot(...w); this.slip *= exp(-dt * 8); const fr = exp(-dt * (this.brake ? 6.5 : .20 + .10 / (.35 + W))); for (let i = 0; i < 3; i++) w[i] *= fr;
+    // Kommt er zur Ruhe, richtet er seine Hauptachse wieder zum Auge aus, wie ein Pendel mit Schwerpunkt
+    const m = this.R, az = [m[2], m[6], m[10]], s = az[2] < 0 ? -1 : 1, k = 1.5 * exp(-W * 1.6); w[0] += k * s * -az[1] * -1 * dt; w[1] += k * s * -az[0] * dt; if (W < 1.2) { const d = exp(-dt * .5); w[0] *= d; w[1] *= d; w[2] *= d; }
+    const n = hypot(...w) * dt; if (n > 1e-7) { const h = w.map(v => v * dt); this.R = ortho(mul(this.R, mul(rot(0, 1, -h[2]), mul(rot(1, 2, -h[0]), rot(0, 2, h[1]))))); }
+    this.spin = W; this.back += (2.6 * sm(.5, 2.4, W) - this.back) * (1 - exp(-dt * (W > 1 ? 1.6 : .7))); // im Schwung weicht der Blick zurueck: der ganze Koerper wird sichtbar
+    this.at[0] += w[1] * dt * .10; this.at[1] += w[0] * dt * .10; this.at[2] += W * dt * .03;
+  }
   strike(x, y, e) { this.crackV += 5.5 * e; this.hits.push([x, y, .8, e]); }
   step(dt, emit) {
-    dt = min(dt, .05); this.time += dt; const old = [...this.a], on = this.needle, of = this.facet, idle = .12 + .88 * exp(-this.calm * .8);
+    dt = min(dt, .05); this.time += dt; this.turn(dt); const old = [...this.a], on = this.needle, of = this.facet, idle = .12 + .88 * exp(-this.calm * .8);
     this.at[0] += dt * .035 * idle; this.at[1] += dt * .024 * idle; this.at[2] += dt * .013 * idle;                   // lebt auch unberuehrt
     const k = 1 - exp(-dt * 5.5); for (let i = 0; i < 3; i++) this.a[i] += (this.at[i] - this.a[i]) * k; this.needle += (this.nt - this.needle) * k; this.facet += (this.ft - this.facet) * k;
     const d = this.a.map((v, i) => v - old[i]);
@@ -73,14 +94,14 @@ export class Fold {
     this.vals(); this.Qc = null;
     // Geschwindigkeit der Faltung, wie sie der Klang erfaehrt
     const v = hypot(...d) / dt, dp = max(0, this.press - op) / dt, dn = (abs(this.needle - on) + abs(this.facet - of)) / dt, raw = min(1.2, max(0, v - .06) * .30 + abs(this.zv) * .16 + dp * .75 + dn * .25 + abs(this.crackV) * .05); this.speed += (raw - this.speed) * (1 - exp(-dt * 22));
-    this.motion = v * .22 + abs(this.zv) * 1.4 + dn * .5 + dp * .3 + abs(this.crackV) * .16; this.calm = raw > .03 ? 0 : this.calm + dt; // Kantentempo, steuert die Bildschaerfung
+    this.motion = v * .22 + max(0, this.spin - .06) * .5 + abs(this.zv) * 1.4 + dn * .5 + dp * .3 + abs(this.crackV) * .16; this.calm = raw > .03 ? 0 : this.calm + dt; // Kantentempo, steuert die Bildschaerfung
     // 64 Messpunkte im selben Feld: wechselt einer die Seite, ist dort wirklich eine Flaeche durchgezogen
     let inn = 0, cx = 0, cy = 0, cz = 0; for (const p of this.pr) { const s = this.map(p.p) < 0; if (s) inn++; if (p.s !== null && s !== p.s) { cx += p.p[0]; cy += p.p[1]; cz += p.p[2]; if (raw > .02) emit.crossing(s, p.p, min(1, raw)); } p.s = s; }
     // Dichteregler: haelt Materie und Leere im Gleichgewicht, egal wohin gefaltet wird
     const f = inn / 64, er = this.target - (this.fill ?? f); this.fill = (this.fill ?? f) + (f - (this.fill ?? f)) * (1 - exp(-dt * 3)); this.bias = cl((this.bias || 0) + (abs(er) > .05 || raw > .03 ? er * dt * .9 : 0), -.28, .35);
     const m = 1 - exp(-dt * 10); this.md = this.md || [0, 0, 1]; const c = hypot(cx, cy, cz), w = c > .01 ? [cx / c, cy / c, cz / c] : [this.dir[0] * .4, -this.dir[1] * .4, .4]; this.md = this.md.map((q, i) => q + (w[i] - q) * m);
     for (const h of this.hits.splice(0)) emit.fracture(h, h[3]);
-    emit.params(min(1.1, this.speed), min(1, this.press * .7 + this.speed * .18), 1 - exp(-abs(this.deep) * .45), min(1, .25 + .6 * this.press + .5 * this.fill), this.md, this.dir[0], -this.dir[1], this.zv, this.ev);
+    emit.params(min(1.1, this.speed), min(1, this.press * .7 + this.speed * .18), 1 - exp(-abs(this.deep) * .45), min(1, .25 + .6 * this.press + .5 * this.fill), this.md, this.dir[0], -this.dir[1], this.zv, this.ev, this.spin, this.w[1] < 0 ? -1 : 1);
   }
   // Dasselbe Abstandsfeld wie im Shader, fuer die Klangproben
   map(y) {
