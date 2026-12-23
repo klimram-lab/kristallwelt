@@ -74,6 +74,6 @@ export class Renderer {
     let src = this.h0; this.bl.forEach((t, i) => { this.use('DOWN', t); this.tex('uA', src.t, 0); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uF'), i === 0 ? 1 : 0); this.draw(); src = t; });
     for (let i = this.bl.length - 2; i >= 0; i--) { const t = this.bu[i]; this.use('UP', t); this.tex('uA', src.t, 0); this.tex('uH', this.bl[i].t, 1); gl.uniform2f(this.u('uR'), t.w, t.h); gl.uniform1f(this.u('uK'), .9); this.draw(); src = t; }
     this.use('EXPO', this.x1); this.tex('uA', this.h0.t, 0); this.tex('uH', this.x0.t, 1); gl.uniform1f(this.u('uK'), this.frame < 4 ? 1 : 1 - Math.exp(-Math.min(dt, .05) * 2.2)); this.draw(); [this.x0, this.x1] = [this.x1, this.x0];
-    this.use('FINAL', null); this.tex('uE', this.x0.t, 2); this.tex('uA', this.h0.t, 0); this.tex('uB', src.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform1f(this.u('uT'), st.time); gl.uniform1f(this.u('uFade'), this.fade * this.fade); this.draw();
+    this.use('FINAL', null); this.tex('uE', this.x0.t, 2); this.tex('uA', this.h0.t, 0); this.tex('uB', src.t, 1); gl.uniform2f(this.u('uR'), this.canvas.width, this.canvas.height); gl.uniform1f(this.u('uT'), st.time); gl.uniform1f(this.u('uFade'), this.fade * this.fade * (s.licht || 1)); this.draw();
   }
 }
